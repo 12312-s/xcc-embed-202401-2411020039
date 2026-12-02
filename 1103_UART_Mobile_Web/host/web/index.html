@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eaf4ff">
+<title>ENV / STATION · 环境遥测</title>
+<style>
+  :root{
+    --bg:#f2f8ff; --bg2:#e7f2fd; --line:#d8e7f5; --txt:#173b57;
+    --muted:#7d97ad; --teal:#0e97a8; --blue:#3478d8; --amber:#c9791c; --red:#d84f5c;
+    --card:rgba(255,255,255,.80);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(900px 520px at 88% -8%,rgba(126,190,246,.42),transparent 72%),
+      radial-gradient(760px 500px at -12% 32%,rgba(150,222,232,.34),transparent 72%),
+      linear-gradient(180deg,#eaf5ff 0%,var(--bg) 52%,#e3f0fc 100%);
+    background-attachment:fixed;
+    color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh;letter-spacing:.2px;padding:16px 12px 36px;
+  }
+  .wrap{max-width:560px;margin:0 auto;padding:24px 24px 40px;
+        background:var(--card);border:1px solid rgba(255,255,255,.95);border-radius:22px;
+        box-shadow:0 12px 40px rgba(52,110,170,.12),0 2px 8px rgba(52,110,170,.06);
+        backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .top{display:flex;justify-content:space-between;align-items:center;font-size:11px;
+       letter-spacing:3px;color:var(--muted);padding-bottom:26px}
+  .top .brand{color:#2b6cb0;font-weight:600}
+  .eyebrow{font-size:11px;letter-spacing:3px;color:#7fa9c9;margin-top:24px}
+  h1{font-size:30px;line-height:1.25;margin:10px 0 8px;font-weight:650;letter-spacing:1px;color:#143b5c}
+  .desc{font-size:13px;color:var(--muted);line-height:1.7;margin:0}
+  .live{display:flex;align-items:center;gap:9px;margin:22px 0 30px;font-size:12px;color:#3f8096}
+  .pulse{width:7px;height:7px;border-radius:50%;background:#18b3a4;box-shadow:0 0 10px rgba(24,179,164,.65)}
+  .pulse.off{background:#bccddd;box-shadow:none}
+  .offline{display:none;background:#fff1f2;border:1px solid #f2c4cb;color:#b53a49;
+           padding:10px 12px;border-radius:9px;font-size:12px;margin-bottom:18px}
+  .section{border-top:1px solid var(--line);padding:22px 0 20px}
+  .row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#4a6d88}
+  .row .en{font-size:10px;letter-spacing:2.5px;color:#9ab4ca}
+  .big{font-size:clamp(74px,21vw,104px);font-weight:300;line-height:1.08;margin:12px 0 6px;
+       font-variant-numeric:tabular-nums;letter-spacing:-2px}
+  .big small{font-size:18px;font-weight:400;letter-spacing:0;margin-left:6px;color:#8aa8bf}
+  .temp{color:#0e97a8} .hum{color:#3478d8}
+  .subrow{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:11px;color:var(--muted)}
+  .mini{width:132px;height:48px;flex:none}
+  .legend{display:flex;gap:18px;font-size:10px;color:var(--muted);margin-top:14px}
+  .legend i{display:inline-block;width:16px;height:2px;vertical-align:middle;margin-right:6px}
+  #trend{width:100%;height:210px;display:block;margin-top:6px}
+  .axis{display:flex;justify-content:space-between;font-size:10px;color:#8ba8be;margin-top:4px}
+  .info{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;border-top:1px solid var(--line);
+        padding:24px 0 8px}
+  .info label{display:block;font-size:11px;color:var(--muted);margin-bottom:7px}
+  .info b{font-size:14px;font-weight:600;color:#173b57;font-variant-numeric:tabular-nums}
+  button{width:100%;margin-top:24px;padding:16px;border-radius:10px;border:1px solid #2f7fd6;
+         background:linear-gradient(180deg,#54a4ea,#337fdb);color:#fff;font-size:14px;
+         letter-spacing:1px;cursor:pointer;box-shadow:0 5px 14px rgba(51,127,219,.22)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+  .syncmsg{font-size:11px;color:var(--muted);text-align:center;margin-top:10px;min-height:16px}
+  footer{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;text-align:center;
+         font-size:10px;color:#9ab4c7;line-height:1.9;letter-spacing:1px}
+  footer .confirmed{color:#128a7a;margin-bottom:6px;letter-spacing:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><span class="brand">ENV / STATION</span><span>STM32 · DHT11</span></div>
+
+  <div class="eyebrow">LOCAL ENVIRONMENT TELEMETRY</div>
+  <h1>感知此刻的环境</h1>
+  <p class="desc">温度与湿度，来自开发板的实时测量。</p>
+  <div class="live"><span class="pulse" id="pulse"></span><span id="liveText">等待数据…</span></div>
+  <div class="offline" id="offline">服务不可用：请检查电脑上的上位机是否启动</div>
+
+  <section class="section">
+    <div class="row"><span>环境温度</span><span class="en">TEMPERATURE</span></div>
+    <div class="big temp"><span id="temp">--</span><small>°C</small></div>
+    <div class="subrow"><span id="tRange">MIN -- / MAX --</span><canvas class="mini" id="miniTemp"></canvas></div>
+  </section>
+
+  <section class="section">
+    <div class="row"><span>相对湿度</span><span class="en">HUMIDITY</span></div>
+    <div class="big hum"><span id="hum">--</span><small>%RH</small></div>
+    <div class="subrow"><span id="hRange">MIN -- / MAX --</span><canvas class="mini" id="miniHum"></canvas></div>
+  </section>
+
+  <section class="section">
+    <div class="row"><span>环境趋势</span><span class="en">180 SAMPLES</span></div>
+    <div class="legend"><span><i style="background:#0e97a8"></i>温度 °C</span><span><i style="background:#3478d8"></i>湿度 %RH</span></div>
+    <canvas id="trend"></canvas>
+    <div class="axis"><span id="axis0">--:--:--</span><span>各曲线独立量程</span><span id="axis1">--:--:--</span></div>
+  </section>
+
+  <section class="info">
+    <div><label>电脑收到数据的时间</label><b id="rxtime">--</b></div>
+    <div><label>采集序号</label><b id="seq">--</b></div>
+    <div><label>传感器状态</label><b id="sensor">--</b></div>
+    <div><label>数据时效</label><b id="fresh">--</b></div>
+  </section>
+
+  <button id="syncBtn">使用上位机时间校准开发板</button>
+  <div class="syncmsg" id="syncMsg">HTTP 202 只表示任务排队，等待 TIME,OK 才算成功</div>
+
+  <footer>
+    <div class="confirmed" id="confirmed"></div>
+    <div>SERIAL TO WEB · LOCAL NETWORK · 115200 BPS</div>
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function prep(c, cssHeight){
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(10, c.clientWidth || 300);
+  const h = cssHeight || c.clientHeight || 48;
+  c.width = Math.round(w*dpr); c.height = Math.round(h*dpr);
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+
+function stats(vals){
+  if(!vals.length) return {lo:0,hi:1};
+  let lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
+  if(hi-lo < 0.6){ const m=(hi+lo)/2; lo=m-0.3; hi=m+0.3; }
+  return {lo,hi};
+}
+
+function mini(canvas, vals, color){
+  const {ctx,w,h}=prep(canvas,48);
+  if(vals.length<2) return;
+  const s=stats(vals);
+  ctx.strokeStyle=color; ctx.lineWidth=1.7; ctx.beginPath();
+  vals.forEach((v,i)=>{
+    const x=i*(w/(vals.length-1)), y=h-5-((v-s.lo)/(s.hi-s.lo))*(h-12);
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.stroke();
+}
+
+function trend(history){
+  const {ctx,w,h}=prep($('trend'),210);
+  ctx.strokeStyle='#dbeaf7'; ctx.setLineDash([3,5]); ctx.lineWidth=1;
+  for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  ctx.setLineDash([]);
+  const pts=(history||[]).slice(-180);
+  if(pts.length<2) return;
+  const ts=pts.map(p=>p.temp), hs=pts.map(p=>p.hum);
+  const st=stats(ts), sh=stats(hs);
+  const draw=(vals,s,color)=>{
+    ctx.strokeStyle=color; ctx.lineWidth=2; ctx.beginPath();
+    vals.forEach((v,i)=>{
+      const x=i*(w/(vals.length-1));
+      const y=h-12-((v-s.lo)/(s.hi-s.lo))*(h-26);
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    });
+    ctx.stroke();
+  };
+  draw(ts,st,'#0e97a8'); draw(hs,sh,'#3478d8');
+  $('axis0').textContent = (pts[0].t||'').replace('T',' ').slice(11,19);
+  $('axis1').textContent = (pts[pts.length-1].t||'').replace('T',' ').slice(11,19);
+}
+
+function render(d){
+  $('offline').style.display='none';
+  const L=d.latest, hist=d.history||[];
+  $('temp').textContent=L?Number(L.temp).toFixed(1):'--';
+  $('hum').textContent=L?Number(L.hum).toFixed(1):'--';
+  const tv=hist.map(p=>p.temp), hv=hist.map(p=>p.hum);
+  $('tRange').textContent=tv.length?`MIN ${Math.min.apply(null,tv).toFixed(1)} / MAX ${Math.max.apply(null,tv).toFixed(1)}`:'MIN -- / MAX --';
+  $('hRange').textContent=hv.length?`MIN ${Math.min.apply(null,hv).toFixed(1)} / MAX ${Math.max.apply(null,hv).toFixed(1)}`:'MIN -- / MAX --';
+  mini($('miniTemp'),tv,'#0e97a8'); mini($('miniHum'),hv,'#3478d8'); trend(hist);
+
+  $('seq').textContent=L?L.seq:'--';
+  $('rxtime').textContent=L?String(L.received_at).replace('T',' ').slice(0,19):'--';
+  $('sensor').textContent=d.sensor_status?.state==='ok'?'采集正常':
+    (d.sensor_status?.state==='error'?'采集异常':'等待采样');
+  $('sensor').style.color=d.sensor_status?.state==='ok'?'#173b57':'#c9791c';
+  const age=d.age_seconds;
+  $('fresh').textContent=age===null?'--':(d.stale?`已过期 ${Math.floor(age)} 秒前`:`${Math.floor(age)} 秒前`);
+  $('fresh').style.color=d.stale?'#c9791c':'#173b57';
+
+  const live=$('liveText'), pulse=$('pulse');
+  if(!d.connected){ live.textContent='串口断开 · 等待重连'; pulse.className='pulse off'; }
+  else if(d.stale){ live.textContent='数据已过期 · 每秒刷新'; pulse.className='pulse off'; }
+  else { live.textContent='实时连接 · 每秒刷新'; pulse.className='pulse'; }
+
+  const st=d.sync||{};
+  $('syncBtn').disabled=(st.status==='running'||st.status==='queued');
+  $('syncMsg').textContent=st.message||'';
+  $('confirmed').textContent=(st.status==='success'&&st.packet)?('开发板已确认校准时间: '+st.packet):'';
+}
+
+async function poll(){
+  try{
+    const r=await fetch('/api/data',{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    render(await r.json());
+  }catch(e){
+    $('offline').style.display='block';
+    $('liveText').textContent='服务不可用';
+    $('pulse').className='pulse off';
+  }
+}
+
+$('syncBtn').addEventListener('click',async()=>{
+  $('syncBtn').disabled=true;
+  $('syncMsg').textContent='正在提交校时请求…';
+  try{
+    const r=await fetch('/api/sync',{method:'POST'});
+    const j=await r.json();
+    $('syncMsg').textContent='HTTP '+r.status+'：'+j.message;
+    if(r.status!==202) $('syncBtn').disabled=false;
+  }catch(e){
+    $('syncMsg').textContent='服务不可用，校时请求未发出';
+    $('syncBtn').disabled=false;
+  }
+});
+
+window.addEventListener('resize',()=>poll());
+poll(); setInterval(poll,1000);
+</script>
+</body>
+</html>
